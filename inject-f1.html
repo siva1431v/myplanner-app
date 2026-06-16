@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html>
+<head><title>F1 2026 Full Season Injector</title></head>
+<body>
+<script>
+// =============================================
+// F1 2026 — Full season: FP1, FP2, FP3, Qualifying,
+// Sprint Qualifying, Sprint Race, Grand Prix
+// All times in IST (UTC+5:30)
+// =============================================
+
+// UTC offset per circuit:
+// Australia (AEDT)   UTC+11   → IST diff: -5:30
+// China (CST)        UTC+8    → IST diff: -2:30
+// Japan (JST)        UTC+9    → IST diff: -3:30
+// Bahrain (AST)      UTC+3    → IST diff: +2:30
+// Saudi Arabia (AST) UTC+3    → IST diff: +2:30
+// Miami (EDT)        UTC-4    → IST diff: +9:30
+// Canada (EDT)       UTC-4    → IST diff: +9:30
+// Monaco (CEST)      UTC+2    → IST diff: +3:30
+// Spain/Barca (CEST) UTC+2    → IST diff: +3:30
+// Austria (CEST)     UTC+2    → IST diff: +3:30
+// Great Britain(BST) UTC+1    → IST diff: +4:30
+// Belgium (CEST)     UTC+2    → IST diff: +3:30
+// Hungary (CEST)     UTC+2    → IST diff: +3:30
+// Netherlands (CEST) UTC+2    → IST diff: +3:30
+// Italy (CEST)       UTC+2    → IST diff: +3:30
+// Spain/Madrid(CEST) UTC+2    → IST diff: +3:30
+// Azerbaijan (AZT)   UTC+4    → IST diff: +1:30
+// Singapore (SGT)    UTC+8    → IST diff: -2:30
+// USA/Austin (CDT)   UTC-5    → IST diff: +10:30
+// Mexico (CST)       UTC-6    → IST diff: +11:30
+// Brazil (BRT)       UTC-3    → IST diff: +8:30
+// Las Vegas (PST)    UTC-8    → IST diff: +13:30
+// Qatar (AST)        UTC+3    → IST diff: +2:30
+// Abu Dhabi (GST)    UTC+4    → IST diff: +1:30
+
+// Helper: add minutes to "HH:MM" and return "HH:MM", date offset
+function addMins(time, mins) {
+  const [h, m] = time.split(':').map(Number);
+  const total  = h * 60 + m + mins;
+  const hh     = Math.floor(((total % 1440) + 1440) % 1440 / 60);
+  const mm     = ((total % 1440) + 1440) % 1440 % 60;
+  const dayOff = total < 0 ? -1 : total >= 1440 ? 1 : 0;
+  return { time: `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`, dayOff };
+}
+
+// Date arithmetic
+function addDays(dateStr, d) {
+  const dt = new Date(dateStr + 'T12:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + d);
+  return dt.toISOString().split('T')[0];
+}
+
+// Convert local time → IST given IST offset in total minutes
+// istDiffMins = (IST - local) in minutes
+function toIST(dateStr, localTime, istDiffMins, sessionDurMins = 60) {
+  const start = addMins(localTime, istDiffMins);
+  const end   = addMins(localTime, istDiffMins + sessionDurMins);
+  return {
+    date:  addDays(dateStr, start.dayOff),
+    start: start.time,
+    end:   end.time,
+    endDate: addDays(dateStr, end.dayOff),
+  };
+}
+
+// Sessions per circuit [local times, IST diff in mins]
+// Standard weekend: FP1 Fri, FP2 Fri, FP3 Sat, Quali Sat, Race Sun
+// Sprint weekend:   FP1 Fri, SQ Fri, Sprint Sat, Quali Sat, Race Sun
+
+const SESSIONS = [];
+
+function addStd(gp, country, flag, fri, sat, sun, istDiff, circuit) {
+  // fri = FP1 local, FP2 local (offset)
+  // sat = FP3 local, Quali local
+  // sun = Race local
+  const fp1  = toIST(fri,  '13:30', istDiff, 60);
+  const fp2  = toIST(fri,  '17:00', istDiff, 60);
+  const fp3  = toIST(sat,  '12:30', istDiff, 60);
+  const q    = toIST(sat,  '16:00', istDiff, 60);
+  const race = toIST(sun,  '15:00', istDiff, 120);
+
+  SESSIONS.push(
+    { date: fp1.date,  title: `${flag} FP1 – ${gp}`,          start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: `${circuit} • Free Practice 1` },
+    { date: fp2.date,  title: `${flag} FP2 – ${gp}`,          start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: `${circuit} • Free Practice 2` },
+    { date: fp3.date,  title: `${flag} FP3 – ${gp}`,          start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: `${circuit} • Free Practice 3` },
+    { date: q.date,    title: `${flag} Qualifying – ${gp}`,    start: q.start,    end: q.end,    cat: 'f1-qualifying', note: `${circuit} • Qualifying (Q1/Q2/Q3)` },
+    { date: race.date, title: `🏁 F1 ${gp}`,                  start: race.start, end: race.end, cat: 'f1-races-2026', note: `${circuit} • Grand Prix` },
+  );
+}
+
+function addSprint(gp, country, flag, fri, sat, sun, istDiff, circuit) {
+  // Sprint weekend: FP1 Fri, Sprint Quali Fri, Sprint Race Sat, Quali Sat, Race Sun
+  const fp1  = toIST(fri, '13:30', istDiff, 60);
+  const sq   = toIST(fri, '17:00', istDiff, 60);
+  const spr  = toIST(sat, '12:00', istDiff, 60);
+  const q    = toIST(sat, '16:00', istDiff, 60);
+  const race = toIST(sun, '15:00', istDiff, 120);
+
+  SESSIONS.push(
+    { date: fp1.date,  title: `${flag} FP1 – ${gp}`,             start: fp1.start, end: fp1.end,  cat: 'f1-practice',   note: `${circuit} • Free Practice 1` },
+    { date: sq.date,   title: `${flag} Sprint Qualifying – ${gp}`,start: sq.start,  end: sq.end,   cat: 'f1-qualifying', note: `${circuit} • Sprint Qualifying (SQ1/SQ2/SQ3)` },
+    { date: spr.date,  title: `${flag} Sprint Race – ${gp}`,      start: spr.start, end: spr.end,  cat: 'f1-sprint',     note: `${circuit} • Sprint Race (100km)` },
+    { date: q.date,    title: `${flag} Qualifying – ${gp}`,       start: q.start,   end: q.end,    cat: 'f1-qualifying', note: `${circuit} • Qualifying (Q1/Q2/Q3)` },
+    { date: race.date, title: `🏁 F1 ${gp}`,                     start: race.start, end: race.end, cat: 'f1-races-2026', note: `${circuit} • Grand Prix` },
+  );
+}
+
+// IST diff in minutes
+const AEDT  = -5 * 60 - 30;   // -330
+const CST8  = -2 * 60 - 30;   // -150  (China/Singapore)
+const JST   = -3 * 60 - 30;   // -210
+const AST3  =  2 * 60 + 30;   //  150  (Bahrain/Saudi/Qatar)
+const EDT   =  9 * 60 + 30;   //  570  (Miami/Canada)
+const CEST  =  3 * 60 + 30;   //  210  (Monaco/Spain/Austria/Belgium/Hungary/Netherlands/Italy)
+const BST   =  4 * 60 + 30;   //  270  (Great Britain)
+const AZT   =  1 * 60 + 30;   //   90  (Azerbaijan)
+const CDT   = 10 * 60 + 30;   //  630  (USA Austin)
+const CST6  = 11 * 60 + 30;   //  690  (Mexico)
+const BRT   =  8 * 60 + 30;   //  510  (Brazil)
+const PST   = 13 * 60 + 30;   //  810  (Las Vegas)
+const GST   =  1 * 60 + 30;   //   90  (Abu Dhabi)
+
+// ---- ROUND 1: Australia (standard) ----
+addStd('Australian GP', 'Australia', '🇦🇺',
+  '2026-03-06', '2026-03-07', '2026-03-08', AEDT,
+  'Albert Park Circuit, Melbourne');
+
+// ---- ROUND 2: China (sprint) ----
+addSprint('Chinese GP', 'China', '🇨🇳',
+  '2026-03-13', '2026-03-14', '2026-03-15', CST8,
+  'Shanghai International Circuit');
+
+// ---- ROUND 3: Japan (standard) ----
+addStd('Japanese GP', 'Japan', '🇯🇵',
+  '2026-03-27', '2026-03-28', '2026-03-29', JST,
+  'Suzuka Circuit');
+
+// ---- ROUND 4: Bahrain (standard) — night race quali 20:00 race 18:00 ----
+{
+  const fp1  = toIST('2026-04-10', '14:00', AST3, 60);
+  const fp2  = toIST('2026-04-10', '18:00', AST3, 60);
+  const fp3  = toIST('2026-04-11', '14:30', AST3, 60);
+  const q    = toIST('2026-04-11', '18:00', AST3, 60);
+  const race = toIST('2026-04-12', '18:00', AST3, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇧🇭 FP1 – Bahrain GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Bahrain International Circuit • Free Practice 1' },
+    { date: fp2.date,  title: '🇧🇭 FP2 – Bahrain GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Bahrain International Circuit • Free Practice 2' },
+    { date: fp3.date,  title: '🇧🇭 FP3 – Bahrain GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Bahrain International Circuit • Free Practice 3' },
+    { date: q.date,    title: '🇧🇭 Qualifying – Bahrain GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Bahrain International Circuit • Qualifying' },
+    { date: race.date, title: '🏁 F1 Bahrain GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Bahrain International Circuit • Grand Prix' },
+  );
+}
+
+// ---- ROUND 5: Saudi Arabia (standard, night) ----
+{
+  const fp1  = toIST('2026-04-17', '15:30', AST3, 60);
+  const fp2  = toIST('2026-04-17', '19:00', AST3, 60);
+  const fp3  = toIST('2026-04-18', '14:30', AST3, 60);
+  const q    = toIST('2026-04-18', '18:00', AST3, 60);
+  const race = toIST('2026-04-19', '20:00', AST3, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇸🇦 FP1 – Saudi Arabian GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Jeddah Corniche Circuit • Free Practice 1' },
+    { date: fp2.date,  title: '🇸🇦 FP2 – Saudi Arabian GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Jeddah Corniche Circuit • Free Practice 2' },
+    { date: fp3.date,  title: '🇸🇦 FP3 – Saudi Arabian GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Jeddah Corniche Circuit • Free Practice 3' },
+    { date: q.date,    title: '🇸🇦 Qualifying – Saudi Arabian GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Jeddah Corniche Circuit • Qualifying' },
+    { date: race.date, title: '🏁 F1 Saudi Arabian GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Jeddah Corniche Circuit • Grand Prix' },
+  );
+}
+
+// ---- ROUND 6: Miami (sprint) — EDT ----
+addSprint('Miami GP', 'USA', '🇺🇸',
+  '2026-05-01', '2026-05-02', '2026-05-03', EDT,
+  'Miami International Autodrome');
+
+// ---- ROUND 7: Canada (sprint) — EDT ----
+addSprint('Canadian GP', 'Canada', '🇨🇦',
+  '2026-05-22', '2026-05-23', '2026-05-24', EDT,
+  'Circuit Gilles Villeneuve, Montréal');
+
+// ---- ROUND 8: Monaco (standard) ----
+addStd('Monaco GP', 'Monaco', '🇲🇨',
+  '2026-06-05', '2026-06-06', '2026-06-07', CEST,
+  'Circuit de Monaco');
+
+// ---- ROUND 9: Spain/Barcelona (standard) ----
+addStd('Spanish GP', 'Spain', '🇪🇸',
+  '2026-06-12', '2026-06-13', '2026-06-14', CEST,
+  'Circuit de Barcelona-Catalunya');
+
+// ---- ROUND 10: Austria (standard) ----
+addStd('Austrian GP', 'Austria', '🇦🇹',
+  '2026-06-26', '2026-06-27', '2026-06-28', CEST,
+  'Red Bull Ring, Spielberg');
+
+// ---- ROUND 11: Great Britain (sprint) ----
+addSprint('British GP', 'UK', '🇬🇧',
+  '2026-07-03', '2026-07-04', '2026-07-05', BST,
+  'Silverstone Circuit');
+
+// ---- ROUND 12: Belgium (standard) ----
+addStd('Belgian GP', 'Belgium', '🇧🇪',
+  '2026-07-17', '2026-07-18', '2026-07-19', CEST,
+  'Circuit de Spa-Francorchamps');
+
+// ---- ROUND 13: Hungary (standard) ----
+addStd('Hungarian GP', 'Hungary', '🇭🇺',
+  '2026-07-24', '2026-07-25', '2026-07-26', CEST,
+  'Hungaroring, Budapest');
+
+// ---- ROUND 14: Netherlands (sprint) ----
+addSprint('Dutch GP', 'Netherlands', '🇳🇱',
+  '2026-08-21', '2026-08-22', '2026-08-23', CEST,
+  'Circuit Zandvoort');
+
+// ---- ROUND 15: Italy (standard) ----
+addStd('Italian GP', 'Italy', '🇮🇹',
+  '2026-09-04', '2026-09-05', '2026-09-06', CEST,
+  'Autodromo Nazionale Monza');
+
+// ---- ROUND 16: Spain/Madrid (standard) ----
+addStd('Spanish GP (Madrid)', 'Spain', '🇪🇸',
+  '2026-09-11', '2026-09-12', '2026-09-13', CEST,
+  'Madrid Street Circuit');
+
+// ---- ROUND 17: Azerbaijan (standard) ----
+addStd('Azerbaijan GP', 'Azerbaijan', '🇦🇿',
+  '2026-09-24', '2026-09-25', '2026-09-26', AZT,
+  'Baku City Circuit');
+
+// ---- ROUND 18: Singapore (standard, night) ----
+{
+  const fp1  = toIST('2026-10-09', '13:30', CST8, 60);
+  const fp2  = toIST('2026-10-09', '17:00', CST8, 60);
+  const fp3  = toIST('2026-10-10', '12:30', CST8, 60);
+  const q    = toIST('2026-10-10', '16:00', CST8, 60);
+  const race = toIST('2026-10-11', '20:00', CST8, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇸🇬 FP1 – Singapore GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Marina Bay Street Circuit • Free Practice 1' },
+    { date: fp2.date,  title: '🇸🇬 FP2 – Singapore GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Marina Bay Street Circuit • Free Practice 2' },
+    { date: fp3.date,  title: '🇸🇬 FP3 – Singapore GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Marina Bay Street Circuit • Free Practice 3' },
+    { date: q.date,    title: '🇸🇬 Qualifying – Singapore GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Marina Bay Street Circuit • Qualifying' },
+    { date: race.date, title: '🏁 F1 Singapore GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Marina Bay Street Circuit • Grand Prix (Night)' },
+  );
+}
+
+// ---- ROUND 19: USA/Austin (standard) ----
+addStd('US GP', 'USA', '🇺🇸',
+  '2026-10-23', '2026-10-24', '2026-10-25', CDT,
+  'Circuit of the Americas, Austin');
+
+// ---- ROUND 20: Mexico (standard) ----
+{
+  const fp1  = toIST('2026-10-30', '13:30', CST6, 60);
+  const fp2  = toIST('2026-10-30', '17:00', CST6, 60);
+  const fp3  = toIST('2026-10-31', '12:30', CST6, 60);
+  const q    = toIST('2026-10-31', '16:00', CST6, 60);
+  const race = toIST('2026-11-01', '14:00', CST6, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇲🇽 FP1 – Mexico City GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Autodromo Hermanos Rodriguez • Free Practice 1' },
+    { date: fp2.date,  title: '🇲🇽 FP2 – Mexico City GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Autodromo Hermanos Rodriguez • Free Practice 2' },
+    { date: fp3.date,  title: '🇲🇽 FP3 – Mexico City GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Autodromo Hermanos Rodriguez • Free Practice 3' },
+    { date: q.date,    title: '🇲🇽 Qualifying – Mexico City GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Autodromo Hermanos Rodriguez • Qualifying' },
+    { date: race.date, title: '🏁 F1 Mexico City GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Autodromo Hermanos Rodriguez • Grand Prix' },
+  );
+}
+
+// ---- ROUND 21: Brazil (standard) ----
+{
+  const fp1  = toIST('2026-11-06', '13:30', BRT, 60);
+  const fp2  = toIST('2026-11-06', '17:00', BRT, 60);
+  const fp3  = toIST('2026-11-07', '12:30', BRT, 60);
+  const q    = toIST('2026-11-07', '16:00', BRT, 60);
+  const race = toIST('2026-11-08', '14:00', BRT, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇧🇷 FP1 – São Paulo GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Autodromo Jose Carlos Pace • Free Practice 1' },
+    { date: fp2.date,  title: '🇧🇷 FP2 – São Paulo GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Autodromo Jose Carlos Pace • Free Practice 2' },
+    { date: fp3.date,  title: '🇧🇷 FP3 – São Paulo GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Autodromo Jose Carlos Pace • Free Practice 3' },
+    { date: q.date,    title: '🇧🇷 Qualifying – São Paulo GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Autodromo Jose Carlos Pace • Qualifying' },
+    { date: race.date, title: '🏁 F1 São Paulo GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Autodromo Jose Carlos Pace • Grand Prix' },
+  );
+}
+
+// ---- ROUND 22: Las Vegas (standard, night — race Sat 20:00 PST = Sun IST) ----
+{
+  const fp1  = toIST('2026-11-19', '20:00', PST, 60);  // Thu 20:00 PST
+  const fp2  = toIST('2026-11-20', '00:00', PST, 60);  // Fri 00:00 PST
+  const fp3  = toIST('2026-11-20', '20:00', PST, 60);  // Fri 20:00 PST
+  const q    = toIST('2026-11-21', '00:00', PST, 60);  // Sat 00:00 PST
+  const race = toIST('2026-11-21', '20:00', PST, 120); // Sat 20:00 PST → Sun IST
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇺🇸 FP1 – Las Vegas GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Las Vegas Strip Circuit • Free Practice 1' },
+    { date: fp2.date,  title: '🇺🇸 FP2 – Las Vegas GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Las Vegas Strip Circuit • Free Practice 2' },
+    { date: fp3.date,  title: '🇺🇸 FP3 – Las Vegas GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Las Vegas Strip Circuit • Free Practice 3' },
+    { date: q.date,    title: '🇺🇸 Qualifying – Las Vegas GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Las Vegas Strip Circuit • Qualifying' },
+    { date: race.date, title: '🏁 F1 Las Vegas GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Las Vegas Strip Circuit • Grand Prix (Night)' },
+  );
+}
+
+// ---- ROUND 23: Qatar (standard, night) ----
+{
+  const fp1  = toIST('2026-11-27', '15:00', AST3, 60);
+  const fp2  = toIST('2026-11-27', '19:00', AST3, 60);
+  const fp3  = toIST('2026-11-28', '14:30', AST3, 60);
+  const q    = toIST('2026-11-28', '18:00', AST3, 60);
+  const race = toIST('2026-11-29', '19:00', AST3, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇶🇦 FP1 – Qatar GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Lusail International Circuit • Free Practice 1' },
+    { date: fp2.date,  title: '🇶🇦 FP2 – Qatar GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Lusail International Circuit • Free Practice 2' },
+    { date: fp3.date,  title: '🇶🇦 FP3 – Qatar GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Lusail International Circuit • Free Practice 3' },
+    { date: q.date,    title: '🇶🇦 Qualifying – Qatar GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Lusail International Circuit • Qualifying' },
+    { date: race.date, title: '🏁 F1 Qatar GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Lusail International Circuit • Grand Prix' },
+  );
+}
+
+// ---- ROUND 24: Abu Dhabi (standard) ----
+{
+  const fp1  = toIST('2026-12-04', '13:30', GST, 60);
+  const fp2  = toIST('2026-12-04', '17:00', GST, 60);
+  const fp3  = toIST('2026-12-05', '12:30', GST, 60);
+  const q    = toIST('2026-12-05', '16:00', GST, 60);
+  const race = toIST('2026-12-06', '18:00', GST, 120);
+  SESSIONS.push(
+    { date: fp1.date,  title: '🇦🇪 FP1 – Abu Dhabi GP',        start: fp1.start,  end: fp1.end,  cat: 'f1-practice',   note: 'Yas Marina Circuit • Free Practice 1' },
+    { date: fp2.date,  title: '🇦🇪 FP2 – Abu Dhabi GP',        start: fp2.start,  end: fp2.end,  cat: 'f1-practice',   note: 'Yas Marina Circuit • Free Practice 2' },
+    { date: fp3.date,  title: '🇦🇪 FP3 – Abu Dhabi GP',        start: fp3.start,  end: fp3.end,  cat: 'f1-practice',   note: 'Yas Marina Circuit • Free Practice 3' },
+    { date: q.date,    title: '🇦🇪 Qualifying – Abu Dhabi GP', start: q.start,    end: q.end,    cat: 'f1-qualifying', note: 'Yas Marina Circuit • Qualifying' },
+    { date: race.date, title: '🏁 F1 Abu Dhabi GP',            start: race.start, end: race.end, cat: 'f1-races-2026', note: 'Yas Marina Circuit • Grand Prix (Season Finale)' },
+  );
+}
+
+// =============================================
+// INJECT INTO LOCALSTORAGE
+// =============================================
+const eventsRaw = localStorage.getItem('myplanner_events');
+const catsRaw   = localStorage.getItem('myplanner_categories');
+const events    = eventsRaw ? JSON.parse(eventsRaw) : {};
+const cats      = catsRaw   ? JSON.parse(catsRaw)   : [];
+
+// Remove old F1 events completely (clean re-inject)
+Object.keys(events).forEach(date => {
+  events[date] = events[date].filter(e =>
+    !e.id.startsWith('f1-') &&
+    !['f1-races-2026','f1-practice','f1-qualifying','f1-sprint'].includes(e.category)
+  );
+  if (events[date].length === 0) delete events[date];
+});
+
+// Ensure all 4 F1 categories exist
+const newCats = [
+  { id: 'f1-races-2026', name: '🏁 F1 Race',        color: '#e10600' },
+  { id: 'f1-practice',   name: '🔧 F1 Practice',     color: '#0067ff' },
+  { id: 'f1-qualifying', name: '⚡ F1 Qualifying',   color: '#ff8c00' },
+  { id: 'f1-sprint',     name: '💨 F1 Sprint',       color: '#9b59b6' },
+];
+newCats.forEach(nc => {
+  if (!cats.find(c => c.id === nc.id)) cats.push(nc);
+});
+localStorage.setItem('myplanner_categories', JSON.stringify(cats));
+
+// Inject sessions
+let added = 0;
+SESSIONS.forEach(s => {
+  if (!events[s.date]) events[s.date] = [];
+  events[s.date].push({
+    id:       'f1-' + s.date + '-' + Math.random().toString(36).slice(2),
+    title:    s.title,
+    start:    s.start,
+    end:      s.end,
+    category: s.cat,
+    note:     s.note,
+  });
+  added++;
+});
+
+localStorage.setItem('myplanner_events', JSON.stringify(events));
+
+// Count by type
+const races = SESSIONS.filter(s => s.cat === 'f1-races-2026').length;
+const prac  = SESSIONS.filter(s => s.cat === 'f1-practice').length;
+const quali = SESSIONS.filter(s => s.cat === 'f1-qualifying').length;
+const sprint= SESSIONS.filter(s => s.cat === 'f1-sprint').length;
+
+document.body.style.cssText = 'margin:0;background:#f4f2ff;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui';
+document.body.innerHTML = `
+  <div style="background:white;border-radius:24px;padding:44px 52px;box-shadow:0 24px 64px rgba(124,58,237,0.15);max-width:460px;width:90%;text-align:center">
+    <div style="font-size:52px;margin-bottom:16px">🏎️</div>
+    <h2 style="color:#1a1535;font-size:24px;margin-bottom:6px;font-weight:800">Full F1 2026 Season Added!</h2>
+    <p style="color:#9b97b8;font-size:13px;margin-bottom:24px">All sessions in IST — ready in your calendar</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:28px">
+      <div style="background:#fff0f0;border-radius:14px;padding:14px;border:1.5px solid #ffd0d0">
+        <div style="font-size:26px;font-weight:800;color:#e10600">${races}</div>
+        <div style="font-size:11px;color:#999;font-weight:600;margin-top:2px">🏁 Grand Prix</div>
+      </div>
+      <div style="background:#f0f5ff;border-radius:14px;padding:14px;border:1.5px solid #c7d8ff">
+        <div style="font-size:26px;font-weight:800;color:#0067ff">${prac}</div>
+        <div style="font-size:11px;color:#999;font-weight:600;margin-top:2px">🔧 Practice sessions</div>
+      </div>
+      <div style="background:#fff8f0;border-radius:14px;padding:14px;border:1.5px solid #ffddb0">
+        <div style="font-size:26px;font-weight:800;color:#ff8c00">${quali}</div>
+        <div style="font-size:11px;color:#999;font-weight:600;margin-top:2px">⚡ Qualifying sessions</div>
+      </div>
+      <div style="background:#f8f0ff;border-radius:14px;padding:14px;border:1.5px solid #e0c7ff">
+        <div style="font-size:26px;font-weight:800;color:#9b59b6">${sprint}</div>
+        <div style="font-size:11px;color:#999;font-weight:600;margin-top:2px">💨 Sprint sessions</div>
+      </div>
+    </div>
+    <div style="background:#f4f2ff;border-radius:12px;padding:12px 16px;margin-bottom:24px;font-size:12px;color:#5b5380;line-height:1.6">
+      <strong>${added} total sessions</strong> across all 24 Grand Prix weekends<br>
+      converted to <strong>IST (UTC+5:30)</strong>
+    </div>
+    <a href="index.html" style="background:linear-gradient(135deg,#7c3aed,#a855f7);color:white;padding:14px 32px;border-radius:14px;text-decoration:none;font-weight:800;font-size:14px;display:inline-block;box-shadow:0 8px 24px rgba(124,58,237,0.35)">
+      Open MyPlanner →
+    </a>
+  </div>
+`;
+</script>
+</body>
+</html>
